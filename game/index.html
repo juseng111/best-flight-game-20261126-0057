@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="data:,">
+<title>SkyCourier — Island Courier Run</title>
+<style>
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #0d1520; font-family: "Segoe UI", Verdana, sans-serif; }
+  #scene { position: fixed; inset: 0; width: 100%; height: 100%; display: block; touch-action: none; }
+  .hud { position: fixed; color: #eaf6ff; text-shadow: 0 0 8px rgba(90, 200, 255, .8), 0 1px 2px rgba(0,0,0,.7); pointer-events: none; z-index: 5; }
+  .panel { background: rgba(8, 20, 34, .55); border: 1px solid rgba(140, 220, 255, .35); border-radius: 8px; padding: 8px 12px; backdrop-filter: blur(2px); }
+  #hud-top-left { top: 14px; left: 14px; }
+  #hud-top-left .mission { font-size: 20px; font-weight: 700; letter-spacing: 1px; color: #ffd27a; }
+  #hud-top-left .objective { font-size: 13px; color: #cfeaff; margin-top: 2px; }
+  #hud-top-left .score-line { font-size: 15px; margin-top: 6px; }
+  #hud-top-left .score-line b { color: #8dff9e; font-size: 19px; }
+  #hud-top-left .hull { color: #ff9d5c; letter-spacing: 2px; font-size: 15px; }
+  #hud-top-center { top: 12px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #hud-compass { font-size: 14px; letter-spacing: 2px; color: #bfe9ff; white-space: nowrap; }
+  #hud-heading { font-size: 22px; font-weight: 700; color: #fff; }
+  #hud-bottom-right { bottom: 14px; right: 14px; text-align: right; }
+  #hud-bottom-right .big { font-size: 30px; font-weight: 700; line-height: 1.05; }
+  #hud-bottom-right .big span { font-size: 15px; color: #9fd8ff; }
+  #hud-bottom-right .sub { font-size: 12px; color: #bfe9ff; }
+  #hud-bottom-left { bottom: 14px; left: 14px; width: 210px; }
+  #hud-bottom-left .row { display: flex; justify-content: space-between; font-size: 14px; margin-bottom: 3px; }
+  .bar { height: 10px; background: rgba(255,255,255,.14); border-radius: 5px; overflow: hidden; margin-bottom: 8px; }
+  .bar > div { height: 100%; border-radius: 5px; transition: width .15s linear; }
+  #hud-throttle-bar { width: 0%; background: linear-gradient(90deg, #37b6ff, #8dff9e); box-shadow: 0 0 8px rgba(80,200,255,.9); }
+  #hud-fuel-bar { width: 100%; background: linear-gradient(90deg, #ffb347, #ffd27a); box-shadow: 0 0 8px rgba(255,180,80,.9); }
+  #hud-fuel-bar.low { background: linear-gradient(90deg, #ff4d4d, #ff9d5c); }
+  #hud-bottom-center { bottom: 14px; left: 50%; transform: translateX(-50%); text-align: center; }
+  #hud-attitude { width: 92px; height: 92px; border-radius: 50%; border: 2px solid rgba(140, 220, 255, .5); box-shadow: 0 0 14px rgba(90, 200, 255, .45); background: rgba(8, 20, 34, .55); }
+  #hud-distance { margin-top: 4px; font-size: 13px; color: #cfeaff; }
+  #hud-message { top: 22%; left: 50%; transform: translateX(-50%); font-size: 30px; font-weight: 700; color: #ffe9a8; opacity: 0; transition: opacity .3s; text-align: center; }
+  #hud-message.show { opacity: 1; }
+  .overlay { position: fixed; inset: 0; display: none; align-items: center; justify-content: center; flex-direction: column; text-align: center; z-index: 10; background: rgba(6, 14, 26, .45); color: #eaf6ff; cursor: pointer; }
+  .overlay.show { display: flex; }
+  .overlay h1 { font-size: 64px; margin: 0; letter-spacing: 4px; color: #ffd27a; text-shadow: 0 0 24px rgba(255, 180, 80, .7), 0 2px 4px rgba(0,0,0,.8); }
+  .overlay h2 { font-size: 22px; font-weight: 400; color: #cfeaff; margin: 8px 0 0; }
+  .overlay .big { font-size: 44px; font-weight: 700; color: #ff8d5c; text-shadow: 0 0 18px rgba(255, 90, 60, .8); }
+  .overlay p { max-width: 560px; font-size: 16px; line-height: 1.55; color: #dcefff; }
+  .overlay .keys { font-size: 14px; color: #9fd8ff; line-height: 1.9; }
+  .overlay .keys b { color: #fff; background: rgba(255,255,255,.14); border-radius: 4px; padding: 1px 7px; }
+  .overlay .cta { margin-top: 18px; font-size: 19px; font-weight: 700; color: #8dff9e; animation: pulse 1.6s infinite; }
+  @keyframes pulse { 0%, 100% { opacity: 1; } 50% { opacity: .45; } }
+  #status { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+</style>
+<script type="importmap">
+{ "imports": { "three": "./vendor/three.module.min.js" } }
+</script>
+</head>
+<body>
+<canvas id="scene" aria-label="SkyCourier: fly the courier plane through the rings and land on the runway"></canvas>
+<p id="status" role="status" aria-live="polite"></p>
+
+<div id="hud-top-left" class="hud panel">
+  <div id="hud-mission" class="mission">Ring Run</div>
+  <div id="hud-objective" class="objective">Fly through all 5 rings in order</div>
+  <div class="score-line">SCORE <b id="hud-score">00000</b></div>
+  <div class="hull">HULL <span id="hud-hull">✦✦✦</span></div>
+</div>
+
+<div id="hud-top-center" class="hud panel">
+  <div id="hud-compass">N</div>
+  <div id="hud-heading">000° N</div>
+</div>
+
+<div id="hud-bottom-right" class="hud panel">
+  <div class="big"><span id="hud-speed">000 kt</span></div>
+  <div class="big"><span id="hud-alt">0000 m</span></div>
+  <div class="sub">VSI <span id="hud-vsi">+0.0 m/s</span></div>
+</div>
+
+<div id="hud-bottom-left" class="hud panel">
+  <div class="row"><span>THROTTLE</span><b id="hud-throttle">0%</b></div>
+  <div class="bar"><div id="hud-throttle-bar"></div></div>
+  <div class="row"><span>FUEL</span><b id="hud-fuel">100%</b></div>
+  <div class="bar"><div id="hud-fuel-bar"></div></div>
+</div>
+
+<div id="hud-bottom-center" class="hud">
+  <canvas id="hud-attitude" width="92" height="92"></canvas>
+  <div id="hud-distance" class="panel">AGL 0 m</div>
+</div>
+
+<div id="hud-message" class="hud"></div>
+
+<div id="menu" class="overlay show">
+  <h1>SKYCOURIER</h1>
+  <h2>Island Courier Run — fly the mail over the valley, through the rings, home to the strip.</h2>
+  <p>Three sorties back to back: <b>Ring Run</b> over the valley, <b>River Run</b> low along the river to the lake, then <b>Final Approach</b> — put her down gently on the runway to refuel and score. Fuel burns with the throttle. Hit the ground hard, or ditch in the water, and you lose a hull point.</p>
+  <div class="keys">
+    <b>W</b>/<b>S</b> or <b>↑</b>/<b>↓</b> pitch &nbsp;·&nbsp; <b>A</b>/<b>D</b> or <b>←</b>/<b>→</b> bank &nbsp;·&nbsp; <b>Shift</b>/<b>Ctrl</b> throttle<br>
+    Mouse: hold off-centre to steer gently, drag to look around<br>
+    <b>P</b> pause &nbsp;·&nbsp; <b>M</b> sound &nbsp;·&nbsp; <b>R</b> fly again
+  </div>
+  <div class="cta">CLICK OR PRESS ENTER TO FLY</div>
+</div>
+
+<div id="crash" class="overlay">
+  <div class="big">CRASHED</div>
+  <p>Score −250. The ground crew tows you back to the strip.</p>
+</div>
+
+<div id="gameover" class="overlay">
+  <h1>OUT OF HULL</h1>
+  <h2>Three strikes — the courier is grounded for the day.</h2>
+  <p>Final score: <b id="final-score">00000</b></p>
+  <div class="cta">PRESS R OR CLICK TO FLY AGAIN</div>
+</div>
+
+<div id="pause" class="overlay">
+  <div class="big" style="color:#ffd27a">PAUSED</div>
+  <p>Press P to keep flying.</p>
+</div>
+
+<script type="module" src="./src/main.js"></script>
+</body>
+</html>
